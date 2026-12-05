@@ -257,3 +257,58 @@ final class ScrollEventTests: XCTestCase {
         XCTAssertEqual(data.usableValue, 0.0)
     }
 }
+
+final class WheelPinchZoomTests: XCTestCase {
+    func testCommandWheelReversesAndSpreadsZoomAcrossFrames() throws {
+        let scroll = try XCTUnwrap(CGEvent(source: nil))
+        scroll.flags = .maskCommand
+        scroll.location = CGPoint(x: 200, y: 400)
+        var posted: [CGEvent] = []
+        let zoom = WheelPinchZoom { posted.append($0) }
+
+        XCTAssertTrue(zoom.consume(scroll, verticalDelta: 12))
+        XCTAssertEqual(posted.count, 1)
+        for _ in 0..<30 { zoom.advanceFrame() }
+        zoom.end()
+
+        let phase = TrackpadEventField.gesturePhase
+        let magnification = CGEventField(rawValue: 113)!
+        XCTAssertEqual(posted.first?.getIntegerValueField(phase), 1)
+        XCTAssertEqual(posted.last?.getIntegerValueField(phase), 4)
+        let changes = posted.dropFirst().dropLast()
+        XCTAssertGreaterThan(changes.count, 6)
+        XCTAssertTrue(changes.allSatisfy { $0.getIntegerValueField(phase) == 2 })
+        let steps = changes.map { $0.getDoubleValueField(magnification) }
+        XCTAssertTrue(steps.allSatisfy { $0 < 0 && abs($0) < 0.0142 })
+        XCTAssertEqual(steps.map { log1p($0) }.reduce(0, +), -0.024, accuracy: 0.0001)
+        XCTAssertTrue(posted.allSatisfy { $0.flags.isEmpty && $0.location == scroll.location })
+    }
+
+    func testLargeInputIsCappedAndZoomsInForNegativeWheelDelta() throws {
+        let scroll = try XCTUnwrap(CGEvent(source: nil))
+        scroll.flags = .maskCommand
+        var magnification = 0.0
+        let zoom = WheelPinchZoom { event in
+            let delta = event.getDoubleValueField(CGEventField(rawValue: 113)!)
+            XCTAssertGreaterThanOrEqual(delta, 0)
+            magnification += log1p(delta)
+        }
+
+        XCTAssertTrue(zoom.consume(scroll, verticalDelta: -200))
+        for _ in 0..<30 { zoom.advanceFrame() }
+
+        XCTAssertEqual(magnification, 0.05, accuracy: 0.0001)
+    }
+
+    func testOtherModifiersAndZeroDeltaPassThrough() throws {
+        let scroll = try XCTUnwrap(CGEvent(source: nil))
+        let zoom = WheelPinchZoom { _ in XCTFail("Unexpected magnification event") }
+
+        for flags: CGEventFlags in [[], [.maskCommand, .maskShift], .maskControl] {
+            scroll.flags = flags
+            XCTAssertFalse(zoom.consume(scroll, verticalDelta: 12))
+        }
+        scroll.flags = .maskCommand
+        XCTAssertFalse(zoom.consume(scroll, verticalDelta: 0))
+    }
+}

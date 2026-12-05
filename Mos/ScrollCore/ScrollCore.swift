@@ -24,6 +24,8 @@ class ScrollCore: ScrollActionPort {
     
     // 执行状态
     var isActive = false
+    private let wheelPinchZoom = WheelPinchZoom()
+    private var commandWheelPinchZoom = false
     // 热键数据
     var dashScroll = false
     var dashAmplification = 1.0
@@ -68,6 +70,7 @@ class ScrollCore: ScrollActionPort {
         _ = refcon
         // Tap 被系统禁用或重启边界时，强制清理 poster 上下文并失效历史异步帧
         if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
+            ScrollCore.shared.wheelPinchZoom.end()
             ScrollPoster.shared.stop(.TrackingEnd)
             return Unmanaged.passUnretained(event)
         }
@@ -95,7 +98,7 @@ class ScrollCore: ScrollActionPort {
         }
         // 滚动事件
         let scrollEvent = ScrollEvent(with: event)
-        let hasVerticalDelta = scrollEvent.Y.valid && scrollEvent.Y.usableValue != 0.0
+        var hasVerticalDelta = scrollEvent.Y.valid && scrollEvent.Y.usableValue != 0.0
         let hasHorizontalDelta = scrollEvent.X.valid && scrollEvent.X.usableValue != 0.0
         if hasVerticalDelta || hasHorizontalDelta {
             // 只有真实滚动才会取消 tap replay, 同时触发丢失 mouseUp 的轻量兜底释放。
@@ -111,6 +114,12 @@ class ScrollCore: ScrollActionPort {
         // 当事件来自远程桌面，且其发送的事件 isContinuous=1.0，此时跳过本地平滑
         if ScrollUtils.shared.isRemoteSmoothedEvent(event) {
             return Unmanaged.passUnretained(event)
+        }
+        if commandWheelPinchZoom, hasVerticalDelta,
+           wheelPinchZoom.consume(event, verticalDelta: scrollEvent.Y.usableValue) {
+            if !hasHorizontalDelta { return nil }
+            ScrollEvent.clearY(scrollEvent)
+            hasVerticalDelta = false
         }
         // 当鼠标输入, 根据需要执行翻转方向/平滑滚动
         // 获取事件目标: session 层事件的目标 pid 为前台应用, 适配器路由直接使用适配器给出的应用
@@ -465,6 +474,7 @@ class ScrollCore: ScrollActionPort {
         // Guard
         if isActive { return }
         isActive = true
+        commandWheelPinchZoom = UserDefaults.standard.bool(forKey: WheelPinchZoom.preferenceKey)
         // 启动事件拦截层
         do {
             scrollEventInterceptor = try Interceptor(
@@ -474,7 +484,8 @@ class ScrollCore: ScrollActionPort {
                 placeAt: .tailAppendEventTap,
                 for: .defaultTap
             )
-            scrollEventInterceptor?.onRestart = {
+            scrollEventInterceptor?.onRestart = { [weak self] in
+                self?.wheelPinchZoom.end()
                 ScrollPoster.shared.stop(.TrackingEnd)
             }
             hotkeyEventInterceptor = try Interceptor(
@@ -521,6 +532,7 @@ class ScrollCore: ScrollActionPort {
         // Guard
         if !isActive {return}
         isActive = false
+        wheelPinchZoom.end()
         // 停止滚动事件发送器
         ScrollPoster.shared.stop()
         ScrollPoster.shared.stopKeeper()
