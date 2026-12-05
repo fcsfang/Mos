@@ -1013,6 +1013,7 @@
                         </constraints>
                     </visualEffectView>
                     <connections>
+                        <outlet property="checkButton" destination="4kr-7i-Wm2" id="dZu-f5-OAx"/>
                         <outlet property="checkOnAppStartCheckbox" destination="XP2-Ag-gWP" id="t2y-Le-yH8"/>
                         <outlet property="includingBetaVersionCheckbox" destination="Gcv-jH-T60" id="f2L-kE-XGH"/>
                         <outlet property="versionLabel" destination="114-aw-aH2" id="JzV-OD-FI1"/>

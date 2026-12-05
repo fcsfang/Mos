@@ -13,17 +13,23 @@ class PreferencesUpdatesViewController: NSViewController {
     // UI Elements
     // 版本号
     @IBOutlet weak var versionLabel: NSTextField!
+    @IBOutlet weak var checkButton: NSButton!
     @IBOutlet weak var checkOnAppStartCheckbox: NSButton!
     @IBOutlet weak var includingBetaVersionCheckbox: NSButton!
     
     override func viewDidLoad() {
+        super.viewDidLoad()
         // 版本号
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString")!
         let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion")!
         versionLabel.stringValue = "\(NSLocalizedString("Current Version", comment: "")): \(version as! String) · \(build as! String)"
 
-        checkOnAppStartCheckbox.state = Options.shared.update.checkOnAppStart ? .on : .off
-        includingBetaVersionCheckbox.state = Options.shared.update.includingBetaVersion ? .on : .off
+        let updatesAvailable = UpdateManager.isAvailable
+        checkButton.isEnabled = updatesAvailable
+        checkOnAppStartCheckbox.isEnabled = updatesAvailable
+        includingBetaVersionCheckbox.isEnabled = updatesAvailable
+        checkOnAppStartCheckbox.state = updatesAvailable && Options.shared.update.checkOnAppStart ? .on : .off
+        includingBetaVersionCheckbox.state = updatesAvailable && Options.shared.update.includingBetaVersion ? .on : .off
     }
     
     // 查询更新

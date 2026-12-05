@@ -10,6 +10,10 @@ import Sparkle
 final class UpdateManager: NSObject {
 
     static let shared = UpdateManager()
+    static var isAvailable: Bool {
+        guard let feedURL = Bundle.main.object(forInfoDictionaryKey: "SUFeedURL") as? String else { return false }
+        return !feedURL.isEmpty
+    }
 
     private lazy var updaterController = SPUStandardUpdaterController(
         startingUpdater: true,
@@ -26,7 +30,7 @@ final class UpdateManager: NSObject {
 extension UpdateManager {
 
     func scheduleCheckOnAppStartIfNeeded() {
-        guard Options.shared.update.checkOnAppStart else { return }
+        guard Self.isAvailable, Options.shared.update.checkOnAppStart else { return }
 
         DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) { [weak self] in
             self?.checkForUpdatesInBackground()
@@ -34,10 +38,12 @@ extension UpdateManager {
     }
 
     func checkForUpdates() {
+        guard Self.isAvailable else { return }
         updaterController.checkForUpdates(nil)
     }
 
     func checkForUpdatesInBackground() {
+        guard Self.isAvailable else { return }
         updaterController.updater.checkForUpdatesInBackground()
     }
 }
