@@ -39,7 +39,10 @@ class PreferencesScrollingViewController: NSViewController, ScrollOptionsContext
     private let keyRecorder = KeyRecorder()
     private weak var currentRecordingPopup: NSButton?
 
+    private let pinchZoomSpeedValue = NSTextField(labelWithString: "")
+
     override func viewDidLoad() {
+        super.viewDidLoad()
         // 禁止自动 Focus
         scrollStepInput.refusesFirstResponder = true
         scrollSpeedInput.refusesFirstResponder = true
@@ -49,8 +52,60 @@ class PreferencesScrollingViewController: NSViewController, ScrollOptionsContext
         resetButtonHeightConstraint?.isActive = true
         // 设置 KeyRecorder 代理
         keyRecorder.delegate = self
+        if currentTargetApplication == nil && UserDefaults.standard.bool(forKey: WheelPinchZoom.preferenceKey) {
+            addPinchZoomSpeedControl()
+        }
         // 读取设置
         syncViewWithOptions()
+    }
+
+    private func addPinchZoomSpeedControl() {
+        guard let spacing = view.constraints.first(where: {
+            ($0.firstItem as? NSButton) === resetToDefaultsButton && $0.firstAttribute == .top
+        }), let precedingView = spacing.secondItem as? NSView else { return }
+
+        let title = NSLocalizedString("Command-wheel zoom speed", comment: "Global pinch zoom speed slider")
+        let label = NSTextField(labelWithString: title)
+        label.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
+        label.textColor = .secondaryLabelColor
+        let slider = NSSlider(
+            value: WheelPinchZoom.savedSpeed,
+            minValue: WheelPinchZoom.speedRange.lowerBound,
+            maxValue: WheelPinchZoom.speedRange.upperBound,
+            target: self, action: #selector(pinchZoomSpeedChanged(_:))
+        )
+        slider.controlSize = .small
+        slider.isContinuous = true
+        slider.setAccessibilityLabel(title)
+        pinchZoomSpeedValue.font = .monospacedDigitSystemFont(ofSize: NSFont.smallSystemFontSize, weight: .regular)
+        updatePinchZoomSpeedValue(slider.doubleValue)
+
+        let row = NSStackView(views: [label, slider, pinchZoomSpeedValue])
+        row.orientation = .horizontal
+        row.alignment = .centerY
+        row.spacing = 10
+        row.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(row)
+        spacing.isActive = false
+        NSLayoutConstraint.activate([
+            row.topAnchor.constraint(equalTo: precedingView.bottomAnchor, constant: spacing.constant),
+            row.leadingAnchor.constraint(equalTo: resetToDefaultsButton.leadingAnchor),
+            row.trailingAnchor.constraint(equalTo: resetToDefaultsButton.trailingAnchor),
+            resetToDefaultsButton.topAnchor.constraint(equalTo: row.bottomAnchor, constant: 12),
+            slider.widthAnchor.constraint(greaterThanOrEqualToConstant: 95),
+            pinchZoomSpeedValue.widthAnchor.constraint(greaterThanOrEqualToConstant: 44),
+        ])
+    }
+
+    @objc private func pinchZoomSpeedChanged(_ sender: NSSlider) {
+        ScrollCore.shared.setWheelPinchZoomSpeed(sender.doubleValue)
+        updatePinchZoomSpeedValue(sender.doubleValue)
+    }
+
+    private func updatePinchZoomSpeedValue(_ speed: Double) {
+        pinchZoomSpeedValue.stringValue = NumberFormatter.localizedString(
+            from: NSNumber(value: speed), number: .percent
+        )
     }
 
     override func prepare(for segue: NSStoryboardSegue, sender: Any?) {

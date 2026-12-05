@@ -9,6 +9,23 @@ import Cocoa
 /// Converts Command + vertical mouse wheel input to an AppKit magnification gesture.
 final class WheelPinchZoom {
     static let preferenceKey = "commandWheelPinchZoom"
+    private static let speedKey = "commandWheelPinchZoomSpeed"
+    static let speedRange = 0.5...2.0
+
+    static var savedSpeed: Double {
+        get {
+            let speed = UserDefaults.standard.object(forKey: speedKey) as? Double ?? 1
+            return normalizedSpeed(speed)
+        }
+        set {
+            UserDefaults.standard.set(normalizedSpeed(newValue), forKey: speedKey)
+        }
+    }
+
+    private static func normalizedSpeed(_ speed: Double) -> Double {
+        guard speed.isFinite else { return 1 }
+        return min(speedRange.upperBound, max(speedRange.lowerBound, speed))
+    }
 
     private enum Phase: Int64 {
         case began = 1, changed = 2, ended = 4
@@ -23,6 +40,7 @@ final class WheelPinchZoom {
     private static let tailThreshold = 0.00015
     private static let shortcutModifiers: CGEventFlags = [.maskCommand, .maskAlternate, .maskControl, .maskShift]
 
+    var speed = 1.0
     private let post: (CGEvent) -> Void
     private var lastLocation: CGPoint?
     private var frameTimer: Timer?
@@ -52,7 +70,7 @@ final class WheelPinchZoom {
         lastLocation = scroll.location
         // Accumulate log scale so splitting a tick across frames preserves its total scale.
         let input = max(-Self.maxInput, min(Self.maxInput, -verticalDelta * Self.inputGain))
-        pendingLogScale = max(-Self.maxPending, min(Self.maxPending, pendingLogScale + input))
+        pendingLogScale = max(-Self.maxPending, min(Self.maxPending, pendingLogScale + input * speed))
         if frameTimer == nil {
             let timer = Timer(timeInterval: Self.frameInterval, repeats: true) { [weak self] _ in
                 self?.advanceFrame()

@@ -468,6 +468,11 @@ class ScrollCore: ScrollActionPort {
         return nil
     }
     
+    func setWheelPinchZoomSpeed(_ speed: Double) {
+        WheelPinchZoom.savedSpeed = speed
+        wheelPinchZoom.speed = WheelPinchZoom.savedSpeed
+    }
+
     // MARK: - 事件运行管理
     // 启动
     func enable() {
@@ -475,6 +480,7 @@ class ScrollCore: ScrollActionPort {
         if isActive { return }
         isActive = true
         commandWheelPinchZoom = UserDefaults.standard.bool(forKey: WheelPinchZoom.preferenceKey)
+        wheelPinchZoom.speed = WheelPinchZoom.savedSpeed
         // 启动事件拦截层
         do {
             scrollEventInterceptor = try Interceptor(
