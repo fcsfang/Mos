@@ -300,6 +300,30 @@ final class WheelPinchZoomTests: XCTestCase {
         XCTAssertEqual(magnification, 0.05, accuracy: 0.0001)
     }
 
+    func testSpeedChangesPerFrameAndTotalMagnificationDuringFastScrolling() throws {
+        let scroll = try XCTUnwrap(CGEvent(source: nil))
+        scroll.flags = .maskCommand
+        let magnification = CGEventField(rawValue: 113)!
+
+        func frames(at speed: Double) -> [Double] {
+            var frames: [Double] = []
+            let zoom = WheelPinchZoom { event in
+                if event.getIntegerValueField(TrackpadEventField.gesturePhase) == 2 {
+                    frames.append(log1p(event.getDoubleValueField(magnification)))
+                }
+            }
+            zoom.speed = speed
+            for _ in 0..<12 { XCTAssertTrue(zoom.consume(scroll, verticalDelta: -50)) }
+            for _ in 0..<60 { zoom.advanceFrame() }
+            return frames
+        }
+
+        let slow = frames(at: 0.5)
+        let fast = frames(at: 2)
+        XCTAssertEqual(try XCTUnwrap(fast.first), try XCTUnwrap(slow.first) * 4, accuracy: 0.0001)
+        XCTAssertEqual(fast.reduce(0, +), slow.reduce(0, +) * 4, accuracy: 0.0001)
+    }
+
     func testOtherModifiersAndZeroDeltaPassThrough() throws {
         let scroll = try XCTUnwrap(CGEvent(source: nil))
         let zoom = WheelPinchZoom { _ in XCTFail("Unexpected magnification event") }

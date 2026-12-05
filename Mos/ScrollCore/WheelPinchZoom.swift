@@ -70,7 +70,7 @@ final class WheelPinchZoom {
         lastLocation = scroll.location
         // Accumulate log scale so splitting a tick across frames preserves its total scale.
         let input = max(-Self.maxInput, min(Self.maxInput, -verticalDelta * Self.inputGain))
-        pendingLogScale = max(-Self.maxPending, min(Self.maxPending, pendingLogScale + input * speed))
+        pendingLogScale = max(-Self.maxPending, min(Self.maxPending, pendingLogScale + input))
         if frameTimer == nil {
             let timer = Timer(timeInterval: Self.frameInterval, repeats: true) { [weak self] _ in
                 self?.advanceFrame()
@@ -86,7 +86,8 @@ final class WheelPinchZoom {
         let isFinalFrame = abs(pendingLogScale) <= Self.tailThreshold
         let interpolated = Interpolator.lerp(src: 0, dest: pendingLogScale, trans: 0.28)
         let step = isFinalFrame ? pendingLogScale : max(-Self.maxFrameStep, min(Self.maxFrameStep, interpolated))
-        if step != 0, let event = makeEvent(.changed, location: location, magnification: expm1(step)) {
+        // Apply the speed after smoothing so a full buffer still responds to the slider.
+        if step != 0, let event = makeEvent(.changed, location: location, magnification: expm1(step * speed)) {
             pendingLogScale -= step
             post(event)
         }
